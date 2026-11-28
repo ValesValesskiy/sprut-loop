@@ -1,0 +1,40 @@
+<svg width="96" height="76" viewBox="0 0 96 76" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sprut-loop-grad" x1="4" y1="0" x2="92" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#02DCE8"/>
+      <stop offset="1" stop-color="#71DF91"/>
+    </linearGradient>
+  </defs>
+
+  <g stroke="url(#sprut-loop-grad)" stroke-width="2" stroke-linecap="round">
+    <path d="M4.5 26.5L7.90331 30.3287C8.28285 30.7557 8.82686 31 9.39813 31H86.6019C87.1731 31 87.7172 30.7557 88.0967 30.3287L91.5 26.5"/>
+    <path d="M91.5 49.5L88.0967 45.6713C87.7172 45.2443 87.1731 45 86.6019 45L9.39809 45C8.82682 45 8.28281 45.2443 7.90328 45.6713L4.49996 49.5"/>
+  </g>
+
+  <g fill="url(#sprut-loop-grad)">
+    <rect x="9" y="34" width="8" height="8" rx="1"/>
+    <rect x="19" y="34" width="8" height="8" rx="1"/>
+    <rect x="19" y="48" width="8" height="8" rx="1"/>
+    <rect x="69" y="20" width="8" height="8" rx="1"/>
+    <rect x="29" y="58" width="8" height="8" rx="1"/>
+    <rect x="39" y="58" width="8" height="8" rx="1"/>
+    <rect x="59" y="48" width="8" height="8" rx="1"/>
+    <rect x="49" width="8" height="8" rx="1"/>
+    <rect x="39" y="68" width="8" height="8" rx="1"/>
+    <rect x="49" y="48" width="8" height="8" rx="1"/>
+    <rect x="69" y="34" width="8" height="8" rx="1"/>
+    <rect x="29" y="34" width="8" height="8" rx="1"/>
+    <rect x="29" y="20" width="8" height="8" rx="1"/>
+    <rect x="49" y="10" width="8" height="8" rx="1"/>
+    <rect x="59" y="10" width="8" height="8" rx="1"/>
+    <rect x="39" y="20" width="8" height="8" rx="1"/>
+    <rect x="49" y="20" width="8" height="8" rx="1"/>
+    <rect x="59" y="20" width="8" height="8" rx="1"/>
+    <rect x="39" y="48" width="8" height="8" rx="1"/>
+    <rect x="29" y="48" width="8" height="8" rx="1"/>
+    <rect x="79" y="34" width="8" height="8" rx="1"/>
+    <rect x="39" y="37" width="8" height="2" rx="1"/>
+    <rect x="59" y="37" width="8" height="2" rx="1"/>
+    <rect x="49" y="37" width="8" height="2" rx="1"/>
+  </g>
+</svg>

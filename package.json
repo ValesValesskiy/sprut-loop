@@ -1,0 +1,53 @@
+{
+  "name": "sprut-loop",
+  "version": "0.1.0-beta.1",
+  "description": "Менеджер задач для пакетной обработки событий с поддержкой слоёв приоритетов и уникальных ключей. Task manager for batch event processing with support for priority layers and unique keys.",
+  "keywords": [
+    "scheduler",
+    "task-queue",
+    "priority-queue",
+    "event-loop",
+    "microtask",
+    "batching",
+    "deduplication",
+    "task-manager",
+    "async-queue",
+    "sprut"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ValesValesskiy/sprut-gear-chain"
+  },
+  "author": "ValesValesskiy",
+  "license": "MIT",
+  "scripts": {
+    "build": "node ./scripts/build.js",
+    "dev": "node ./scripts/build.js --dev",
+    "dev-watch": "node ./scripts/build.js --watch",
+    "prod": "node ./scripts/build.js --prod"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/browser.js"
+      },
+      "node": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/node.js",
+        "require": "./dist/node.cjs"
+      },
+      "default": "./dist/node.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "main": "./dist/node.cjs",
+  "module": "./dist/node.js",
+  "devDependencies": {
+    "@trivago/prettier-plugin-sort-imports": "^6.0.2",
+    "esbuild": "^0.28.0",
+    "prettier": "^3.8.2",
+    "typescript": "^6.0.2"
+  }
+}
