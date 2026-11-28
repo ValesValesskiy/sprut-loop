@@ -279,5 +279,3 @@ class Task<
     getTaskRejectHandlers = (task) => task.#onFailed;
   }
 }
-
-export const queue = new TaskManager();
