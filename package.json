@@ -1,6 +1,6 @@
 {
   "name": "sprut-loop",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "description": "Менеджер задач для пакетной обработки событий с поддержкой слоёв приоритетов и уникальных ключей. Task manager for batch event processing with support for priority layers and unique keys.",
   "keywords": [
     "scheduler",
