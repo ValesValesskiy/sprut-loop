@@ -25,13 +25,20 @@
 // Слой - это индекс, если добавление происходит меньшим или равным нынешнему в выполнении тасок, добавлять слой впереди.
 // ВременнОй оптимизацией будет заниматься менеджер(sprut-async-partition-cycles), добавлять слои даже меньшего инекса можно прямо в очередь, можно с разрывом по таймауту
 
+// Сделать чтобы uniqueNode в TTaskExecConfig хранила список нод, если задан режим выполнения, при котором при отмене происходит отмена отдельной таски, а переопределённая предыдущяя версия должна стать актуальной
+
 export type TTaskFunction<R extends any = void> = (taskEnv: {
   error: (e: string) => void;
 }) => R;
 export type TPriorityKey = number;
 export type TUniqueKey = string | number;
 
-type TTaskExecConfig = { func: TTaskFunction; uniqExecKeys?: TUniqueKey[] };
+type TTaskExecConfig = {
+  func: TTaskFunction;
+  uniqExecKeys?: TUniqueKey[];
+  priorityKeys: TPriorityKey[];
+  uniqueNode?: TTaskTreeByUniqueKeys;
+};
 type TTaskStack = {
   tasks: Record<TPriorityKey, Array<TTaskExecConfig>>;
   tree: Record<TPriorityKey, TTaskStack>;
@@ -39,79 +46,84 @@ type TTaskStack = {
 type TTaskTreeByUniqueKeys = {
   numTree: Record<number, TTaskTreeByUniqueKeys>;
   strTree: Record<string, TTaskTreeByUniqueKeys>;
-  executed: boolean;
+  task?: TTaskExecConfig;
 };
 
 export class TaskManager {
   #stack = createTaskStack();
+  #uniqueKeysTree = createUniqKeysStack();
   #initedQueue: VoidFunction | null = null;
-  #canExec = true;
+  #execState = { cancelled: false };
 
   timingFunction = (callback: VoidFunction) => queueMicrotask(callback);
 
   put(
     task: TTaskFunction,
     priorityKeys: TPriorityKey[] = [0],
-    uniqExecKeys?: TUniqueKey[]
+    uniqExecKeys?: TUniqueKey[],
+    isOverride = true
   ) {
-    putToTree(
-      task,
-      this.#stack,
-      priorityKeys.length ? priorityKeys : [0],
-      uniqExecKeys?.length ? uniqExecKeys : undefined
-    );
+    const normalizedPriors = priorityKeys.length ? priorityKeys : [0];
+    const normalizedUniq = uniqExecKeys?.length ? uniqExecKeys : undefined;
+
+    const taskConfig: TTaskExecConfig = {
+      func: task,
+      priorityKeys: normalizedPriors,
+      uniqExecKeys: normalizedUniq,
+    };
+
+    if (normalizedUniq) {
+      const canAdd = resolveUniqueConflict(
+        this.#uniqueKeysTree,
+        normalizedUniq,
+        taskConfig,
+        isOverride
+      );
+
+      if (!canAdd) return;
+    }
+
+    putToTree(taskConfig, this.#stack);
 
     this.#run();
   }
 
   reject() {
-    this.#canExec = false;
+    this.#execState.cancelled = true;
   }
 
   #run() {
     if (!this.#initedQueue) {
-      this.#canExec = true;
+      const currentBatchState = { cancelled: false };
+      this.#execState = currentBatchState;
 
       this.#initedQueue = () => {
-        if (this.#canExec) {
-          this.#exec();
-        }
-
+        const currentStack = this.#stack;
         this.clear();
-        this.#canExec = true;
+
+        if (!currentBatchState.cancelled) {
+          this.#exec(currentStack, currentBatchState);
+        }
       };
 
       this.timingFunction(this.#initedQueue);
     }
   }
 
-  #exec() {
+  #exec(stack: TTaskStack, batchState: { cancelled: boolean }) {
     try {
-      const taskList = getOrderedTaskList(this.#stack);
-      let executedUniqKeys;
+      const taskList = getOrderedTaskList(stack);
 
-      for (let task of taskList) {
-        let canRun = true;
+      for (const task of taskList) {
+        if (batchState.cancelled) break;
+        if (task.uniqueNode && task.uniqueNode.task !== task) continue;
 
-        if (task.uniqExecKeys) {
-          if (!executedUniqKeys) {
-            executedUniqKeys = createUniqKeysStack();
-          }
+        let errorData = null;
 
-          canRun = returnUniqnessAndPutKeyToStack(
-            executedUniqKeys,
-            task.uniqExecKeys
-          );
-        }
-
-        if (canRun) {
-          let errorData = null;
-
-          try {
-            task.func({ error: (e) => (errorData = e) });
-          } catch (e) {
-            errorData = e;
-          }
+        try {
+          task.func({ error: (e) => (errorData = e) });
+        } catch (e) {
+          errorData = e;
         }
       }
     } catch (e) {
@@ -121,75 +133,163 @@ export class TaskManager {
 
   clear() {
     this.#stack = createTaskStack();
+    this.#uniqueKeysTree = createUniqKeysStack();
     this.#initedQueue = null;
   }
+}
+
+function getOrCreateUniqueNode(
+  uniqKeys: TUniqueKey[],
+  uniqueTree: TTaskTreeByUniqueKeys
+): TTaskTreeByUniqueKeys {
+  let node = uniqueTree;
+
+  for (let i = 0; i < uniqKeys.length; i++) {
+    const key = uniqKeys[i];
+    if (typeof key === 'number') {
+      let next = node.numTree[key];
+      if (!next) {
+        next = node.numTree[key] = createUniqKeysStack();
+      }
+      node = next;
+    } else {
+      let next = node.strTree[key];
+      if (!next) {
+        next = node.strTree[key] = createUniqKeysStack();
+      }
+      node = next;
+    }
+  }
+
+  return node;
 }
 
 function createTaskStack(): TTaskStack {
   return { tasks: {}, tree: {} };
 }
 
-function returnUniqnessAndPutKeyToStack(
-  uniqueKeysRoot: TTaskTreeByUniqueKeys,
-  keys: TUniqueKey[]
-) {
-  let current = uniqueKeysRoot;
+function getPriorityTreeNodeByKey(key: number, node: TTaskStack) {
+  return node.tree[key];
+}
 
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const branch = typeof key === 'number' ? current.numTree : current.strTree;
-    let node = branch[key as any];
+function getPriorityTasksByKeyPath(
+  priorityKeys: number[],
+  priorityTree: TTaskStack
+): TTaskExecConfig[] | null {
+  let node = priorityTree;
+
+  for (let key = 0; key < priorityKeys.length - 1; key++) {
+    node = getPriorityTreeNodeByKey(priorityKeys[key], node);
 
     if (!node) {
-      node = branch[key as any] = createUniqKeysStack();
+      return null;
     }
-
-    if (i === keys.length - 1) {
-      if (!node.executed) {
-        node.executed = true;
-        return true;
-      }
-      return false;
-    }
-
-    current = node;
   }
+
+  const prior = priorityKeys[priorityKeys.length - 1];
+
+  return node.tasks[prior];
+}
+
+function getUniqueTreeNodeByKey(
+  key: string | number,
+  node: TTaskTreeByUniqueKeys
+) {
+  return typeof key === 'number' ? node.numTree[key] : node.strTree[key];
+}
+
+function getUniqueTreeNodeByKeyPath(
+  uniqKeys: Array<string | number>,
+  uniqueTree: TTaskTreeByUniqueKeys
+): TTaskTreeByUniqueKeys | null {
+  let node = uniqueTree;
+
+  for (let key of uniqKeys) {
+    node = getUniqueTreeNodeByKey(key, node);
+
+    if (!node) {
+      return null;
+    }
+  }
+
+  return node;
+}
+
+function createUniqueTreeNodeByKeyPath(
+  uniqKeys: Array<string | number>,
+  uniqueTree: TTaskTreeByUniqueKeys,
+  taskConfig: TTaskExecConfig
+): TTaskTreeByUniqueKeys | null {
+  let node = uniqueTree;
+
+  for (let key of uniqKeys) {
+    const currrent = getUniqueTreeNodeByKey(key, node);
+
+    if (!currrent) {
+      if (typeof key === 'number') {
+        node.numTree[key] = node = createUniqKeysStack();
+      } else {
+        node.strTree[key] = node = createUniqKeysStack();
+      }
+    } else {
+      node = currrent;
+    }
+  }
+
+  node.task = taskConfig;
+
+  return node;
+}
+
+function createUniqKeysStack(
+  taskConfig?: TTaskExecConfig
+): TTaskTreeByUniqueKeys {
+  return {
+    numTree: Object.create(null),
+    strTree: Object.create(null),
+    task: taskConfig,
+  };
+}
+
+function resolveUniqueConflict(
+  uniqueTree: TTaskTreeByUniqueKeys,
+  uniqExecKeys: TUniqueKey[],
+  newTaskConfig: TTaskExecConfig,
+  isOverride: boolean
+): boolean {
+  const uniqueNode = getOrCreateUniqueNode(uniqExecKeys, uniqueTree);
+
+  if (uniqueNode.task && !isOverride) {
+    return false;
+  }
+
+  uniqueNode.task = newTaskConfig;
+  newTaskConfig.uniqueNode = uniqueNode;
 
   return true;
 }
 
-function createUniqKeysStack(): TTaskTreeByUniqueKeys {
-  return {
-    numTree: Object.create(null),
-    strTree: Object.create(null),
-    executed: false,
-  };
-}
+function putToTree(taskConfig: TTaskExecConfig, stack: TTaskStack) {
+  const { priorityKeys } = taskConfig;
+  let current = stack;
 
-function putToTree(
-  task: TTaskFunction,
-  stack: TTaskStack,
-  priorityKeys: TPriorityKey[],
-  uniqExecKeys?: TUniqueKey[]
-) {
-  if (priorityKeys.length === 1) {
-    if (!stack.tasks[priorityKeys[0]]) {
-      stack.tasks[priorityKeys[0]] = [];
+  for (let i = 0; i < priorityKeys.length - 1; i++) {
+    const key = priorityKeys[i];
+
+    if (!current.tree[key]) {
+      current.tree[key] = createTaskStack();
     }
 
-    stack.tasks[priorityKeys[0]].push({ func: task, uniqExecKeys });
-  } else {
-    if (!stack.tree[priorityKeys[0]]) {
-      stack.tree[priorityKeys[0]] = createTaskStack();
-    }
-
-    putToTree(
-      task,
-      stack.tree[priorityKeys[0]],
-      priorityKeys.slice(1),
-      uniqExecKeys
-    );
+    current = current.tree[key];
   }
+
+  const lastKey = priorityKeys[priorityKeys.length - 1];
+
+  if (!current.tasks[lastKey]) {
+    current.tasks[lastKey] = [];
+  }
+
+  current.tasks[lastKey].push(taskConfig);
 }
 
 function getOrderedTaskList(stack: TTaskStack) {
