@@ -44,8 +44,7 @@ type TTaskStack = {
   tree: Record<TPriorityKey, TTaskStack>;
 };
 type TTaskTreeByUniqueKeys = {
-  numTree: Record<number, TTaskTreeByUniqueKeys>;
-  strTree: Record<string, TTaskTreeByUniqueKeys>;
+  tree?: Map<TUniqueKey, TTaskTreeByUniqueKeys>;
   task?: TTaskExecConfig;
 };
 
@@ -146,19 +145,19 @@ function getOrCreateUniqueNode(
 
   for (let i = 0; i < uniqKeys.length; i++) {
     const key = uniqKeys[i];
-    if (typeof key === 'number') {
-      let next = node.numTree[key];
-      if (!next) {
-        next = node.numTree[key] = createUniqKeysStack();
-      }
-      node = next;
-    } else {
-      let next = node.strTree[key];
-      if (!next) {
-        next = node.strTree[key] = createUniqKeysStack();
-      }
-      node = next;
+
+    if (!node.tree) {
+      node.tree = new Map();
     }
+
+    let next = node.tree.get(key);
+
+    if (!next) {
+      next = {};
+      node.tree.set(key, next);
+    }
+
+    node = next;
   }
 
   return node;
@@ -195,14 +194,14 @@ function getUniqueTreeNodeByKey(
   key: string | number,
   node: TTaskTreeByUniqueKeys
 ) {
-  return typeof key === 'number' ? node.numTree[key] : node.strTree[key];
+  return node.tree?.get(key);
 }
 
 function getUniqueTreeNodeByKeyPath(
   uniqKeys: Array<string | number>,
   uniqueTree: TTaskTreeByUniqueKeys
 ): TTaskTreeByUniqueKeys | null {
-  let node = uniqueTree;
+  let node: TTaskTreeByUniqueKeys | undefined = uniqueTree;
 
   for (let key of uniqKeys) {
     node = getUniqueTreeNodeByKey(key, node);
@@ -226,11 +225,10 @@ function createUniqueTreeNodeByKeyPath(
     const currrent = getUniqueTreeNodeByKey(key, node);
 
     if (!currrent) {
-      if (typeof key === 'number') {
-        node.numTree[key] = node = createUniqKeysStack();
-      } else {
-        node.strTree[key] = node = createUniqKeysStack();
-      }
+      const nextNode = createUniqKeysStack();
+
+      node.tree!.set(key, nextNode);
+      node = nextNode;
     } else {
       node = currrent;
     }
@@ -245,8 +243,7 @@ function createUniqKeysStack(
   taskConfig?: TTaskExecConfig
 ): TTaskTreeByUniqueKeys {
   return {
-    numTree: Object.create(null),
-    strTree: Object.create(null),
+    tree: new Map(),
     task: taskConfig,
   };
 }
